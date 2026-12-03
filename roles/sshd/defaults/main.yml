@@ -1,0 +1,8 @@
+---
+# Accounts allowed to log in over SSH. Everyone else is refused, keys or not.
+sshd_allow_users: []
+
+# Drop-ins from before this role; their settings are in ours now.
+sshd_legacy_dropins:
+  - /etc/ssh/sshd_config.d/10-security.conf
+  - /etc/ssh/sshd_config.d/10-keys-only.conf

@@ -1,0 +1,7 @@
+---
+ufw_wanted: "{{ ufw_rules | map(attribute='rules') | flatten }}"
+
+# Rules on the host as ufw prints them, without "ufw " and the comment.
+ufw_present: >-
+  {{ ufw_show_added.stdout_lines | select('match', '^ufw ')
+     | map('regex_replace', '^ufw ', '') | map('regex_replace', " comment '.*'$", '') | list }}

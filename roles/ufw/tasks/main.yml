@@ -1,0 +1,69 @@
+---
+# Removing stale rules is safe only once the wanted ones are in place, so the
+# order is: add missing, re-read, check, remove, enable.
+- name: Refuse to run without rules
+  ansible.builtin.assert:
+    that: ufw_rules | length > 0
+    fail_msg: ufw_rules is empty for this host; applying it would delete every rule.
+    quiet: true
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set default policies
+  community.general.ufw:
+    direction: "{{ item.key }}"
+    default: "{{ item.value }}"
+  loop: "{{ ufw_default_policy | dict2items }}"
+
+- name: Set logging level
+  community.general.ufw:
+    logging: "{{ ufw_logging }}"
+
+- name: Read current rules
+  ansible.builtin.command:
+    argv: [ufw, show, added]
+  register: ufw_show_added
+  changed_when: false
+  check_mode: false
+
+- name: Add missing rules
+  ansible.builtin.command:
+    argv: "{{ ['ufw'] + item.1.split() + ['comment', item.0.comment] }}"
+  loop: "{{ ufw_rules | subelements('rules') }}"
+  loop_control:
+    label: "{{ item.1 }}"
+  when: item.1 not in ufw_present
+  changed_when: true
+
+- name: Re-read rules
+  ansible.builtin.command:
+    argv: [ufw, show, added]
+  register: ufw_show_added
+  changed_when: false
+  check_mode: false
+
+# A rule written differently from ufw's notation is "missing" every run, and its
+# stored form would be removed as stale. Stop before removing anything.
+- name: Check the wanted rules match ufw's notation
+  ansible.builtin.assert:
+    that: ufw_wanted | difference(ufw_present) | length == 0
+    fail_msg: >-
+      Not found as written: {{ ufw_wanted | difference(ufw_present) }}.
+      Run `sudo ufw show added` on the host and copy ufw's notation.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Remove rules not in the inventory
+  ansible.builtin.command:
+    argv: "{{ ['ufw', '--force', 'delete'] + item.split() }}"
+  loop: "{{ ufw_present | difference(ufw_wanted) }}"
+  changed_when: true
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled

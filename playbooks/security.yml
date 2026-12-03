@@ -1,0 +1,13 @@
+---
+- name: Firewall and SSH
+  hosts: servers
+  become: true
+  roles:
+    - ufw
+    - sshd
+
+- name: CrowdSec
+  hosts: crowdsec
+  become: true
+  roles:
+    - crowdsec

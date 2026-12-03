@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+# Prefer TF_VAR_ts_client_id / TF_VAR_ts_client_secret env vars over storing
+# the OAuth credentials in a file.
+
+tailnet = "cheetoh-degree.ts.net"
+
+# OAuth client from the Tailscale admin console (Settings > OAuth clients).
+ts_client_id     = "REPLACE_ME"
+ts_client_secret = "REPLACE_ME"
+
+# The device list and inbound_only_hosts live in variables.tf. Edit them there.

@@ -1,0 +1,28 @@
+---
+# Lockout guard: the account Ansible logs in with must stay allowed.
+- name: Keep the Ansible login user allowed
+  vars:
+    sshd_login_user: "{{ ansible_facts['env']['SUDO_USER'] | default(ansible_facts['user_id']) }}"
+  ansible.builtin.assert:
+    that: sshd_login_user in sshd_allow_users
+    fail_msg: >-
+      sshd_allow_users ({{ sshd_allow_users | join(', ') or 'empty' }}) doesn't include
+      {{ sshd_login_user }}, the account this run logs in with.
+    quiet: true
+
+- name: Write sshd settings
+  ansible.builtin.template:
+    src: 00-ansible.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-ansible.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+- name: Remove superseded drop-ins
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ sshd_legacy_dropins }}"
+  notify: Reload sshd

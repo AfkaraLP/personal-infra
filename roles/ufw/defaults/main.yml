@@ -1,0 +1,13 @@
+---
+# Groups of rules sharing one comment. Write each rule the way `ufw show added`
+# prints it, minus the leading "ufw " and the comment; the role fails otherwise.
+# Rules not listed here are deleted. A changed comment isn't applied to an
+# existing rule.
+ufw_rules: []
+
+ufw_default_policy:
+  incoming: deny
+  outgoing: allow
+  routed: deny
+
+ufw_logging: low

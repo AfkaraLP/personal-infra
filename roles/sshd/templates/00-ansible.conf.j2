@@ -1,0 +1,6 @@
+# Managed by Ansible (roles/sshd). Edits here are overwritten.
+# sshd uses the first value it reads, so this file (00-) wins over later drop-ins.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers {{ sshd_allow_users | join(' ') }}

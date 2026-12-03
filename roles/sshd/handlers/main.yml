@@ -1,0 +1,14 @@
+---
+# Test the full config first, then reload: open sessions survive a reload, and a
+# bad config fails the play instead of reaching sshd.
+- name: Test sshd config
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+  listen: Reload sshd
+
+- name: Reload ssh service
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  listen: Reload sshd

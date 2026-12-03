@@ -1,0 +1,6 @@
+# Managed by Ansible (roles/crowdsec). Edits here are overwritten.
+name: ansible/trusted-networks
+description: "Never create decisions for trusted networks"
+whitelist:
+  reason: "trusted network"
+  cidr: {{ trusted_networks | to_json }}

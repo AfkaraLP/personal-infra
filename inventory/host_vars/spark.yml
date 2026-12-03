@@ -1,0 +1,14 @@
+---
+# Loopback needs no rule: ufw's before.rules already accepts it.
+ufw_rules:
+  - comment: Tailscale
+    rules:
+      - allow in on tailscale0
+  - comment: Home LAN
+    rules:
+      - allow from 192.168.178.0/24
+      - allow from fdeb:4b9f:705f::/48
+      - allow from fe80::/10
+  - comment: Docker containers
+    rules:
+      - allow in on docker0

@@ -1,0 +1,14 @@
+---
+# Networks CrowdSec never bans: loopback, home LAN, Tailscale.
+trusted_networks:
+  - 127.0.0.0/8
+  - ::1/128
+  - 192.168.178.0/24
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
+
+# Both hosts log in with nushell, which Ansible cannot use as a shell.
+ansible_shell_executable: /bin/bash
+
+sshd_allow_users:
+  - afkara

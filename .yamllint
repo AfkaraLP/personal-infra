@@ -1,0 +1,18 @@
+---
+# Settings ansible-lint requires of yamllint, plus a longer line limit.
+extends: default
+ignore: |
+  .ansible/
+rules:
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  braces:
+    max-spaces-inside: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  line-length:
+    max: 130
+  truthy:
+    allowed-values: ["true", "false"]

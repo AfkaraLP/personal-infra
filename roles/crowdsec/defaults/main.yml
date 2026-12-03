@@ -1,0 +1,34 @@
+---
+# Oldest release with `cscli allowlists`.
+crowdsec_min_version: "1.6.8"
+
+crowdsec_base_collections:
+  - crowdsecurity/linux
+  - crowdsecurity/sshd
+  - crowdsecurity/whitelist-good-actors
+
+crowdsec_extra_collections: []
+
+crowdsec_collections: "{{ crowdsec_base_collections + crowdsec_extra_collections }}"
+
+crowdsec_base_acquisitions:
+  ssh:
+    source: journalctl
+    journalctl_filter:
+      - _SYSTEMD_UNIT=ssh.service
+    labels:
+      type: syslog
+
+crowdsec_extra_acquisitions: {}
+
+# Allowlists: IPs/CIDRs that CrowdSec never decides on, including community blocklist entries.
+crowdsec_allowlists: {}
+
+crowdsec_acquisitions: "{{ crowdsec_base_acquisitions | combine(crowdsec_extra_acquisitions) }}"
+
+# Files written by `cscli setup` on the hosts; replaced by the acquisitions above.
+crowdsec_legacy_acquisition_files:
+  - /etc/crowdsec/acquis.yaml
+  - /etc/crowdsec/acquis.d/setup.caddy.yaml
+  - /etc/crowdsec/acquis.d/setup.linux.yaml
+  - /etc/crowdsec/acquis.d/setup.sshd.yaml

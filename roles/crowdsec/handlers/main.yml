@@ -1,0 +1,14 @@
+---
+# Both listen on "Restart crowdsec"; handlers run in file order, so a broken
+# config fails the play before the running service is touched.
+- name: Test CrowdSec config
+  ansible.builtin.command:
+    argv: [crowdsec, -t]
+  changed_when: false
+  listen: Restart crowdsec
+
+- name: Restart CrowdSec service
+  ansible.builtin.service:
+    name: crowdsec
+    state: restarted
+  listen: Restart crowdsec

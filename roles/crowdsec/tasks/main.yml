@@ -1,0 +1,163 @@
+---
+# Allowlists need CrowdSec >= crowdsec_min_version. Some distro archives ship
+# older releases (Ubuntu 24.04: 1.4.x), so check before installing anything.
+- name: Update the apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Look up the CrowdSec package candidate
+  ansible.builtin.command:
+    argv: [apt-cache, policy, crowdsec]
+  register: crowdsec_apt_policy
+  changed_when: false
+  check_mode: false
+
+- name: Require a new enough CrowdSec package
+  vars:
+    crowdsec_candidate: >-
+      {{ crowdsec_apt_policy.stdout | regex_findall('Candidate: (\S+)') | first | default('(none)') }}
+  ansible.builtin.assert:
+    that:
+      - crowdsec_candidate != '(none)'
+      - crowdsec_candidate is version(crowdsec_min_version, '>=', version_type='loose')
+    fail_msg: >-
+      apt offers CrowdSec {{ crowdsec_candidate }} but allowlists need
+      {{ crowdsec_min_version }} or newer. Add CrowdSec's own apt repository
+      (https://doc.crowdsec.net/u/getting_started/installation/linux) and re-run.
+    quiet: true
+
+- name: Install CrowdSec engine and firewall bouncer
+  ansible.builtin.apt:
+    name:
+      - crowdsec
+      - crowdsec-firewall-bouncer
+    state: present
+
+- name: Remove legacy acquisition files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ crowdsec_legacy_acquisition_files }}"
+  notify: Restart crowdsec
+
+- name: Write acquisition sources
+  ansible.builtin.copy:
+    content: "{{ item.value | to_nice_yaml(indent=2) }}"
+    dest: "/etc/crowdsec/acquis.d/ansible-{{ item.key }}.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ crowdsec_acquisitions | dict2items }}"
+  notify: Restart crowdsec
+
+- name: Find managed acquisition files
+  ansible.builtin.find:
+    paths: /etc/crowdsec/acquis.d
+    patterns: "ansible-*.yaml"
+  register: crowdsec_acquisition_files
+
+- name: Remove acquisition sources no longer in the inventory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ crowdsec_acquisition_files.files | map(attribute='path')
+       | difference(crowdsec_acquisitions.keys() | map('regex_replace', '^(.*)$', '/etc/crowdsec/acquis.d/ansible-\1.yaml')) }}
+  notify: Restart crowdsec
+
+- name: Never ban trusted networks
+  ansible.builtin.template:
+    src: trusted-networks.yaml.j2
+    dest: /etc/crowdsec/parsers/s02-enrich/ansible-trusted-networks.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart crowdsec
+
+- name: List installed CrowdSec collections
+  ansible.builtin.command:
+    argv: [cscli, collections, list, -o, json]
+  register: crowdsec_collections_list
+  changed_when: false
+  check_mode: false
+  failed_when: false # cscli is missing in a check-mode run on a fresh host
+
+# Collections are only added, never removed: hub collections pull each other in
+# (linux -> sshd), so removing "unlisted" ones would break dependencies.
+- name: Install missing CrowdSec collections
+  ansible.builtin.command:
+    argv: [cscli, collections, install, "{{ item }}"]
+  loop: >-
+    {{ crowdsec_collections
+       | difference((crowdsec_collections_list.stdout | default('{}', true) | from_json).collections
+                    | default([]) | map(attribute='name')) }}
+  changed_when: true
+  notify: Restart crowdsec
+
+- name: Enable and start CrowdSec services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - crowdsec
+    - crowdsec-firewall-bouncer
+
+- name: Read existing CrowdSec allowlists
+  ansible.builtin.command:
+    argv: [cscli, allowlists, list, -o, json]
+  register: crowdsec_allowlists_list
+  changed_when: false
+  check_mode: false
+  failed_when: false # cscli is missing in a check-mode run on a fresh host
+
+- name: Create missing CrowdSec allowlists
+  vars:
+    crowdsec_existing_allowlists: >-
+      {{ crowdsec_allowlists_list.stdout | default('[]', true) | from_json | map(attribute='name') }}
+  ansible.builtin.command:
+    argv: [cscli, allowlists, create, "{{ item.key }}", -d, "{{ item.value.description }}"]
+  loop: "{{ crowdsec_allowlists | dict2items | rejectattr('key', 'in', crowdsec_existing_allowlists) }}"
+  changed_when: true
+
+- name: Read CrowdSec allowlist contents
+  ansible.builtin.command:
+    argv: [cscli, allowlists, inspect, "{{ item }}", -o, json]
+  loop: "{{ crowdsec_allowlists.keys() }}"
+  register: crowdsec_allowlist_inspect
+  changed_when: false
+  check_mode: false
+  failed_when: false # not created yet in a check-mode run
+
+- name: Compute allowlist changes
+  ansible.builtin.set_fact:
+    crowdsec_allowlist_diff: >-
+      {{ crowdsec_allowlist_diff | default({}) | combine({
+           item.item: {
+             'add': crowdsec_allowlists[item.item]['values'] | difference(current),
+             'remove': current | difference(crowdsec_allowlists[item.item]['values']),
+           }
+         }) }}
+  vars:
+    current: >-
+      {{ ((item.stdout | default('{}', true) | from_json).get('items') or []) | map(attribute='value') | list }}
+  loop: "{{ crowdsec_allowlist_inspect.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Add missing allowlist entries
+  ansible.builtin.command:
+    argv: "{{ ['cscli', 'allowlists', 'add', item.key] + item.value.add + ['-d', 'managed by ansible'] }}"
+  loop: "{{ crowdsec_allowlist_diff | default({}) | dict2items | selectattr('value.add') }}"
+  loop_control:
+    label: "{{ item.key }}: {{ item.value.add | join(' ') }}"
+  changed_when: true
+
+- name: Remove allowlist entries no longer in the inventory
+  ansible.builtin.command:
+    argv: "{{ ['cscli', 'allowlists', 'remove', item.key] + item.value.remove }}"
+  loop: "{{ crowdsec_allowlist_diff | default({}) | dict2items | selectattr('value.remove') }}"
+  loop_control:
+    label: "{{ item.key }}: {{ item.value.remove | join(' ') }}"
+  changed_when: true
