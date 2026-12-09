@@ -9,7 +9,7 @@ Tools come from the dev shell: `nix develop`. Flakes only see git-tracked files,
 
 `acl.tf` is the whole tailnet policy. Anything not in it (SSH rules, tags, etc.) is deleted on apply.
 
-Credentials: an OAuth client with policy-file write and devices read. Set `TF_VAR_ts_client_id` / `TF_VAR_ts_client_secret`, or copy `terraform.tfvars.example` to `terraform.tfvars` (git-ignored).
+Credentials: an OAuth client with policy-file write and devices:core write (devices read is not enough for `device_keys.tf`). Set `TF_VAR_ts_client_id` / `TF_VAR_ts_client_secret`, or copy `terraform.tfvars.example` to `terraform.tfvars` (git-ignored).
 
 First run: the provider refuses to overwrite a policy it didn't create, so import the live one:
 
@@ -21,7 +21,7 @@ tofu plan    # diff against the live policy
 tofu apply
 ```
 
-Devices and inbound-only hosts are in `variables.tf`. New devices aren't reachable until added there.
+Devices, inbound-only hosts and hosts with key expiry disabled (`no_key_expiry_hosts`) are in `variables.tf`. New devices aren't reachable until added there.
 
 State is local and git-ignored. Back it up; don't commit it.
 

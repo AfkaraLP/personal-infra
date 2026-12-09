@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+[Unit]
+Description=SearXNG (tailnet only, see ufw_rules)
+
+[Container]
+Image=docker.io/searxng/searxng:latest
+AutoUpdate=registry
+PublishPort={{ searxng_port }}:8080
+Volume=%h/.config/searxng/settings.yml:/etc/searxng/settings.yml:ro
+EnvironmentFile=%h/.config/searxng/secret.env
+PodmanArgs=--memory 512m --cpus 1
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

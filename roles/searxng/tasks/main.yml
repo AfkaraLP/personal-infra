@@ -1,0 +1,54 @@
+---
+- name: Look up the user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ searxng_user }}"
+
+- name: Set paths
+  ansible.builtin.set_fact:
+    searxng_home: "{{ getent_passwd[searxng_user][4] }}"
+    searxng_runtime: /run/user/{{ getent_passwd[searxng_user][1] }}
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ searxng_home }}/{{ item.path }}"
+    state: directory
+    owner: "{{ searxng_user }}"
+    group: "{{ searxng_user }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: .config/searxng, mode: "0755" }
+    - { path: .config/containers/systemd, mode: "0775" }
+
+# Generated on the host, never stored in the repo.
+- name: Generate the secret once
+  ansible.builtin.shell: umask 077 && echo "SEARXNG_SECRET=$(openssl rand -hex 32)" > secret.env
+  args:
+    chdir: "{{ searxng_home }}/.config/searxng"
+    creates: secret.env
+  become: true
+  become_user: "{{ searxng_user }}"
+  no_log: true
+
+- name: Write settings and Quadlet unit
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ searxng_home }}/{{ item.dest }}"
+    owner: "{{ searxng_user }}"
+    group: "{{ searxng_user }}"
+    mode: "0644"
+  loop:
+    - { src: settings.yml.j2, dest: .config/searxng/settings.yml }
+    - { src: searxng.container.j2, dest: .config/containers/systemd/searxng.container }
+  notify: Restart searxng
+
+- name: Start searxng
+  ansible.builtin.systemd_service:
+    name: searxng.service
+    scope: user
+    state: started
+    daemon_reload: true
+  become: true
+  become_user: "{{ searxng_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "{{ searxng_runtime }}"

@@ -1,0 +1,6 @@
+---
+- name: SearXNG
+  hosts: protogen
+  become: true
+  roles:
+    - searxng

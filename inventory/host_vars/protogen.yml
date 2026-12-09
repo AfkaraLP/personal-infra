@@ -28,6 +28,9 @@ ufw_rules:
   - comment: SSH via Tailscale only
     rules:
       - allow in on tailscale0 to any port 22 proto tcp
+  - comment: SearXNG via Tailscale only
+    rules:
+      - allow in on tailscale0 to any port 8888 proto tcp
   - comment: SSH from local LAN
     rules:
       - allow in on wlo1 from 192.168.178.0/24 to any port 22 proto tcp

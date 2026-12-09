@@ -42,3 +42,10 @@ variable "devices" {
     "yes"                             = "100.107.246.97"
   }
 }
+
+# Hosts whose node key should never expire (see device_keys.tf).
+variable "no_key_expiry_hosts" {
+  description = "Devices with Tailscale key expiry disabled."
+  type        = list(string)
+  default     = ["nixos", "protogen", "spark"]
+}
